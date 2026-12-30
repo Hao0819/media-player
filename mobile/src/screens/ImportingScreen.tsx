@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   FlatList,
   Image,
@@ -107,6 +113,15 @@ export function ImportingScreen({ route, navigation }: Props) {
     phase: 'copy',
   });
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
+  /**
+   * Whether the "it is over" sheet is up.
+   *
+   * The same words as the notice at the foot of the page, brought to the
+   * front when the run ends. The foot of this page is below one row per
+   * file, so after a three hundred file archive the button that says the
+   * screen is finished with took three hundred rows of scrolling to reach.
+   */
+  const [resultOpen, setResultOpen] = useState(false);
 
   // Read inside the pipeline between items; a ref so flipping it does not
   // restart the effect that owns the run.
@@ -399,28 +414,40 @@ export function ImportingScreen({ route, navigation }: Props) {
     </View>
   );
 
+  // How it went, in one sentence. Said twice -- once at the foot of the
+  // page and once in the sheet -- so it is worked out once.
+  const resultText = useMemo(
+    () =>
+      outcome === null
+        ? t('importing.deleteNotice')
+        : t(
+            outcome.cancelled
+              ? 'importing.resultCancelled'
+              : outcome.deleteNote === 'declined'
+                ? 'importing.resultDeclined'
+                : outcome.deleteNote === 'unsupported'
+                  ? 'importing.resultUnsupported'
+                  : outcome.originalsDeleted
+                    ? 'importing.resultDeleted'
+                    : 'importing.resultKept',
+            {
+              imported: String(outcome.imported),
+              failed: String(outcome.failed),
+            },
+          ),
+    [outcome, t],
+  );
+
+  // Up the moment the run ends, and only then. Not while it is still going,
+  // and not again if it is dismissed: outcome is set once.
+  useEffect(() => {
+    if (outcome !== null) setResultOpen(true);
+  }, [outcome]);
+
   const footer = (
     <View>
       <View style={styles.notice}>
-        <Text style={styles.noticeText}>
-          {outcome
-            ? t(
-                outcome.cancelled
-                  ? 'importing.resultCancelled'
-                  : outcome.deleteNote === 'declined'
-                    ? 'importing.resultDeclined'
-                    : outcome.deleteNote === 'unsupported'
-                      ? 'importing.resultUnsupported'
-                      : outcome.originalsDeleted
-                        ? 'importing.resultDeleted'
-                        : 'importing.resultKept',
-                {
-                  imported: String(outcome.imported),
-                  failed: String(outcome.failed),
-                },
-              )
-            : t('importing.deleteNotice')}
-        </Text>
+        <Text style={styles.noticeText}>{resultText}</Text>
         {archiveNote !== null ? (
           <Text style={[styles.noticeText, styles.noticeArchive]}>
             {archiveNote}
@@ -527,17 +554,66 @@ export function ImportingScreen({ route, navigation }: Props) {
     rows on screen, which is the thing being fixed.
   */
   return (
-    <FlatList
-      // No top inset: this screen is pushed with the stack header, which
-      // already sits below the status bar. Adding one here counted it twice.
-      style={styles.root}
-      contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}
-      data={report.items as ImportItemReport[]}
-      keyExtractor={item => item.uri}
-      renderItem={renderRow}
-      ListHeaderComponent={header}
-      ListFooterComponent={footer}
-    />
+    <>
+      <FlatList
+        // No top inset: this screen is pushed with the stack header, which
+        // already sits below the status bar. Adding one here counted it
+        // twice.
+        style={styles.root}
+        contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}
+        data={report.items as ImportItemReport[]}
+        keyExtractor={item => item.uri}
+        renderItem={renderRow}
+        ListHeaderComponent={header}
+        ListFooterComponent={footer}
+      />
+
+      {/*
+        What just happened, brought to the front rather than left at the
+        foot of the list. Dismissing it leaves the page exactly as it was,
+        with the same words and the same two buttons still down there, so
+        this adds a way out without taking the old one away.
+      */}
+      <ActionSheet
+        visible={outcome !== null && resultOpen}
+        title={t('importing.finishedTitle')}
+        body={
+          archiveNote === null ? resultText : `${resultText}\n\n${archiveNote}`
+        }
+        actions={[
+          {
+            label: t('common.done'),
+            onPress: () => {
+              setResultOpen(false);
+              navigation.goBack();
+            },
+          },
+          ...(outcome !== null &&
+          outcome.assetIds.length > 0 &&
+          outcome.foldersMade === 0
+            ? [
+                {
+                  label: t('importing.fileThese', {
+                    count: String(outcome.assetIds.length),
+                  }),
+                  onPress: () => {
+                    // Closed first, or coming back from the move screen
+                    // lands on it again.
+                    setResultOpen(false);
+                    navigation.navigate('MoveTo', {
+                      assetIds: [...outcome.assetIds],
+                      fromFolderId: targetFolderId ?? UNCATEGORISED_ID,
+                    });
+                  },
+                },
+              ]
+            : []),
+        ]}
+        // Tapping outside says "not yet": the page is still there, and so
+        // is its own Done button.
+        onClose={() => setResultOpen(false)}
+      />
+    </>
   );
 }
 
