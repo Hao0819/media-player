@@ -33,7 +33,7 @@ import {
   type Anchor,
   type PopoverOption,
 } from '../components/PickerPopover';
-import { ZoomableSurface } from '../components/ZoomableSurface';
+import { HOLD_MS, ZoomableSurface } from '../components/ZoomableSurface';
 import { useI18n } from '../i18n/I18nProvider';
 import { setFolderCover } from '../db';
 import { UNCATEGORISED_ID, loadFolderContents } from '../services/library';
@@ -951,6 +951,9 @@ export function PlayerScreen({ route, navigation }: Props) {
                 onPress={() => {
                   if (prevVideo !== null) openItem(prevVideo);
                 }}
+                onLongPress={onHoldStart}
+                onPressOut={onHoldEnd}
+                delayLongPress={HOLD_MS}
                 disabled={prevVideo === null}
                 style={styles.skipButton}
                 accessibilityRole="button"
@@ -965,8 +968,22 @@ export function PlayerScreen({ route, navigation }: Props) {
                 </Text>
               </Pressable>
 
+              {/*
+                The transport buttons take the hold as well.
+
+                They lie over the middle of the picture, which is where a
+                thumb goes to hold it, and a Pressable keeps what it
+                catches: holding the play button did nothing at all, most
+                visibly in full screen, where the picture is the whole
+                screen and the buttons sit dead in the centre of it. A
+                Pressable does not fire onPress once onLongPress has gone,
+                so a hold here no longer pauses on the way out either.
+              */}
               <Pressable
                 onPress={togglePlay}
+                onLongPress={onHoldStart}
+                onPressOut={onHoldEnd}
+                delayLongPress={HOLD_MS}
                 style={styles.playButton}
                 accessibilityRole="button"
                 accessibilityLabel={
@@ -985,6 +1002,9 @@ export function PlayerScreen({ route, navigation }: Props) {
                 onPress={() => {
                   if (nextVideo !== null) openItem(nextVideo);
                 }}
+                onLongPress={onHoldStart}
+                onPressOut={onHoldEnd}
+                delayLongPress={HOLD_MS}
                 disabled={nextVideo === null}
                 style={styles.skipButton}
                 accessibilityRole="button"

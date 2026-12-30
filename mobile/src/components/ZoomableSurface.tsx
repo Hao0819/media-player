@@ -19,7 +19,7 @@ const MAX_SCALE = 5;
  * tap with it, so a lingering tap at 400 came out as neither the controls
  * appearing nor anything else visibly happening.
  */
-const HOLD_MS = 500;
+export const HOLD_MS = 500;
 /** How far it may wander while held before it is a drag instead. */
 const HOLD_SLOP = 24;
 
