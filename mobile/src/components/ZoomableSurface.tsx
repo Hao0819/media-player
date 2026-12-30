@@ -189,8 +189,12 @@ export function ZoomableSurface({
     // Held down. Off while zoomed in: there a slow drag of the magnified
     // picture begins exactly like a hold, and reading it as one would run
     // the video off instead of moving the picture.
+    //
+    // One finger exactly, so the two that start a pinch are never taken
+    // for a hold on the way to it.
     const hold = Gesture.LongPress()
       .enabled(onHoldStart !== undefined && !zoomedIn)
+      .numberOfPointers(1)
       .minDuration(HOLD_MS)
       .maxDistance(HOLD_SLOP)
       .onStart(() => onHoldStart?.())
@@ -199,9 +203,27 @@ export function ZoomableSurface({
       .onFinalize(() => onHoldEnd?.())
       .runOnJS(true);
 
-    // The hold is offered before the tap: it settles while the finger is
-    // still down, and a tap is only known about once it comes up.
-    return Gesture.Exclusive(Gesture.Simultaneous(pinch, pan), hold, tap);
+    /*
+      The hold cannot be put in an Exclusive with the pinch.
+
+      Exclusive makes each group wait for every group before it to fail,
+      and a Pinch given one finger does not fail -- it sits undecided until
+      the touch is over. A tap survives that, because a tap is only known
+      about once the finger comes up, by which time the pinch has given up.
+      A hold has to be decided while the finger is still down, so behind a
+      pinch it is never decided at all: this read as the hold simply doing
+      nothing.
+
+      So the one-finger pair is its own Exclusive -- the tap waits for the
+      hold, which is the one order that matters, since every hold ends in a
+      finger coming up and would otherwise also read as a tap -- and that
+      pair runs alongside the pinch rather than behind it. A pinch cannot
+      raise either of them anyway: both want a single pointer.
+    */
+    return Gesture.Simultaneous(
+      Gesture.Simultaneous(pinch, pan),
+      Gesture.Exclusive(hold, tap),
+    );
   }, [
     apply,
     height,
