@@ -14,6 +14,27 @@ export type SheetAction = {
 };
 
 /**
+ * Runs something once the sheet that asked for it is off the screen.
+ *
+ * A sheet is a Modal, and on Android a Modal is a window of its own sitting
+ * over the one the app draws into. Pushing a screen while that window is up
+ * went missing: the move screen did not appear when it was asked for, and
+ * turned up later, on the next thing that moved the navigator.
+ *
+ * Two frames: one for React to take the Modal out of the tree, one for
+ * Android to take its window down. Thirty milliseconds, which is below
+ * noticing, and the sheet is sliding away over them anyway.
+ *
+ * Only for actions that navigate or open another sheet. An action that just
+ * sets some state can run where it is -- deferring those would show the old
+ * value for a frame, and for the sheet that asks how to file an import it
+ * would start the run twice.
+ */
+export function afterSheet(run: () => void) {
+  requestAnimationFrame(() => requestAnimationFrame(run));
+}
+
+/**
  * The bottom sheet behind every "..." menu, and behind the questions asked
  * before something irreversible.
  *

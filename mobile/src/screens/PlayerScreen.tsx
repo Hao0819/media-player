@@ -6,6 +6,7 @@ import React, {
   useState,
 } from 'react';
 import { isTransportStream } from '../services/convertToMp4';
+import { deleteAssets } from '../services/assetActions';
 import {
   BackHandler,
   FlatList,
@@ -27,7 +28,11 @@ import Video, {
   type VideoRef,
 } from 'react-native-video';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ActionSheet, type SheetAction } from '../components/ActionSheet';
+import {
+  ActionSheet,
+  afterSheet,
+  type SheetAction,
+} from '../components/ActionSheet';
 import {
   PickerPopover,
   type Anchor,
@@ -212,6 +217,10 @@ export function PlayerScreen({ route, navigation }: Props) {
   const [pictureRatio, setPictureRatio] = useState<number | null>(null);
   const [siblings, setSiblings] = useState<readonly MediaItem[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
+  /** Whether the "delete this, for good" question is up. */
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  /** True while the deletion is running, so it cannot be asked for twice. */
+  const [deleting, setDeleting] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [speedAnchor, setSpeedAnchor] = useState<Anchor | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -356,7 +365,9 @@ export function PlayerScreen({ route, navigation }: Props) {
       label: t('player.convert'),
       onPress: () => {
         setMenuOpen(false);
-        navigation.navigate('ConvertToMp4', { assetId, title: title ?? '' });
+        afterSheet(() =>
+          navigation.navigate('ConvertToMp4', { assetId, title: title ?? '' }),
+        );
       },
     });
   }
@@ -374,13 +385,55 @@ export function PlayerScreen({ route, navigation }: Props) {
       label: t('player.moveTo'),
       onPress: () => {
         setMenuOpen(false);
-        navigation.navigate('MoveTo', {
-          assetIds: [assetId],
-          fromFolderId: folderId,
-        });
+        afterSheet(() =>
+          navigation.navigate('MoveTo', {
+            assetIds: [assetId],
+            fromFolderId: folderId,
+          }),
+        );
       },
     });
   }
+
+  // Last, and in the danger colour: the one thing here that cannot be
+  // taken back. A folder has had this all along; what is being watched
+  // should not have to be found again somewhere else to be got rid of.
+  if (assetId) {
+    menuActions.push({
+      label: t('folder.delete'),
+      tone: 'danger',
+      onPress: () => {
+        setMenuOpen(false);
+        // One sheet at a time: the question cannot come up until the menu
+        // has taken its window down.
+        afterSheet(() => setDeleteOpen(true));
+      },
+    });
+  }
+
+  /**
+   * Deletes what is playing, and leaves.
+   *
+   * There is nothing for this screen to show afterwards -- the file it was
+   * handed is gone -- so it goes back rather than sitting on a black
+   * rectangle. The note is left to the screen behind, which is where the
+   * list it was deleted from is.
+   */
+  const onDelete = useCallback(() => {
+    if (assetId === undefined || deleting) return;
+    setDeleting(true);
+    setDeleteOpen(false);
+    deleteAssets([assetId])
+      .then(result => {
+        if (result.ok === 0) {
+          setNote(t('folder.deleteFailed'));
+          return;
+        }
+        navigation.goBack();
+      })
+      .catch(() => setNote(t('folder.deleteFailed')))
+      .finally(() => setDeleting(false));
+  }, [assetId, deleting, navigation, t]);
 
 
   useEffect(() => {
@@ -1130,6 +1183,24 @@ export function PlayerScreen({ route, navigation }: Props) {
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
         actions={menuActions}
+      />
+
+      {/*
+        Asked, because there is no undo and no copy: where the original was
+        deleted from the gallery at import, this is the only one left.
+      */}
+      <ActionSheet
+        visible={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        title={t('folder.deleteTitle', { count: '1' })}
+        body={t('folder.deleteBody')}
+        actions={[
+          {
+            label: t('folder.deleteConfirm'),
+            tone: 'danger',
+            onPress: onDelete,
+          },
+        ]}
       />
 
       <PickerPopover

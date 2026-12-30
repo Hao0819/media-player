@@ -26,7 +26,7 @@ import {
 import { discardUnpacked, unpackArchives } from '../services/zipImport';
 import type { MediaItem } from '../services/mediaLibrary';
 import { SHARE_NO_FILE } from '../services/sharedMedia';
-import { ActionSheet } from '../components/ActionSheet';
+import { ActionSheet, afterSheet } from '../components/ActionSheet';
 import { UNCATEGORISED_ID } from '../services/library';
 import { colors, fontSize, radius, spacing } from '../theme';
 import { formatBytes } from '../format';
@@ -585,7 +585,7 @@ export function ImportingScreen({ route, navigation }: Props) {
             label: t('common.done'),
             onPress: () => {
               setResultOpen(false);
-              navigation.goBack();
+              afterSheet(navigation.goBack);
             },
           },
           ...(outcome !== null &&
@@ -600,10 +600,12 @@ export function ImportingScreen({ route, navigation }: Props) {
                     // Closed first, or coming back from the move screen
                     // lands on it again.
                     setResultOpen(false);
-                    navigation.navigate('MoveTo', {
-                      assetIds: [...outcome.assetIds],
-                      fromFolderId: targetFolderId ?? UNCATEGORISED_ID,
-                    });
+                    afterSheet(() =>
+                      navigation.navigate('MoveTo', {
+                        assetIds: [...outcome.assetIds],
+                        fromFolderId: targetFolderId ?? UNCATEGORISED_ID,
+                      }),
+                    );
                   },
                 },
               ]
