@@ -11,8 +11,15 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 const MIN_SCALE = 1;
 const MAX_SCALE = 5;
 
-/** How long a finger stays down before it is a hold rather than a tap. */
-const HOLD_MS = 400;
+/**
+ * How long a finger stays down before it is a hold rather than a tap.
+ *
+ * Android's own long press is 500ms, and a tap costs more to lose than a
+ * hold costs to wait for: the hold that wins a press this long takes the
+ * tap with it, so a lingering tap at 400 came out as neither the controls
+ * appearing nor anything else visibly happening.
+ */
+const HOLD_MS = 500;
 /** How far it may wander while held before it is a drag instead. */
 const HOLD_SLOP = 24;
 
