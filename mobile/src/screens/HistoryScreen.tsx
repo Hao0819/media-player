@@ -111,12 +111,45 @@ export function HistoryScreen() {
     return out;
   }, [events, t]);
 
+  // An absent folder is Uncategorised, which is a place like any other as
+  // far as these lines are concerned.
+  const where = useCallback(
+    (name: string | undefined) => name ?? t('library.uncategorised'),
+    [t],
+  );
+
+  /**
+   * The line in bold: what this happened to.
+   *
+   * One file is named. Several are not -- it is the folder they went to, or
+   * came out of, that someone would remember, and one name out of five
+   * hundred would read as the only one.
+   */
+  const subject = useCallback(
+    (event: HistoryEvent): string => {
+      if (event.itemCount === 1 && event.fileName !== undefined) {
+        return event.fileName;
+      }
+      return where(
+        event.kind === 'delete' ? event.fromFolder : event.toFolder,
+      );
+    },
+    [where],
+  );
+
+  /** The line under it: what was done, and to how many. */
   const describe = useCallback(
     (event: HistoryEvent): string => {
-      // An absent folder is Uncategorised, which is a place like any other
-      // as far as this sentence is concerned.
-      const where = (name: string | undefined) =>
-        name ?? t('library.uncategorised');
+      const count = String(event.itemCount);
+      // With several, the folder is already the line above, so these do not
+      // say it twice; with one, the file is above and the folder is news.
+      if (event.itemCount > 1) {
+        if (event.kind === 'import') return t('history.importedN', { count });
+        if (event.kind === 'move') {
+          return t('history.movedN', { count, from: where(event.fromFolder) });
+        }
+        return t('history.deletedN', { count });
+      }
 
       if (event.kind === 'import') {
         return t('history.imported', { folder: where(event.toFolder) });
@@ -129,7 +162,7 @@ export function HistoryScreen() {
       }
       return t('history.deleted', { folder: where(event.fromFolder) });
     },
-    [t],
+    [t, where],
   );
 
   const renderItem = useCallback(
@@ -152,7 +185,7 @@ export function HistoryScreen() {
           </View>
           <View style={styles.rowText}>
             <Text style={styles.name} numberOfLines={1}>
-              {event.fileName}
+              {subject(event)}
             </Text>
             <Text style={styles.what} numberOfLines={2}>
               {describe(event)}
@@ -162,7 +195,7 @@ export function HistoryScreen() {
         </View>
       );
     },
-    [describe],
+    [describe, subject],
   );
 
   return (

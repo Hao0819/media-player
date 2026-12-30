@@ -96,7 +96,12 @@ export type FolderPath = Folder & {
 export type MediaFilter = 'all' | 'video' | 'photo';
 
 /**
- * One thing that happened to a file: it came in, it moved, or it went.
+ * One thing that happened: files came in, moved, or went.
+ *
+ * A whole action against one folder, not one file. The table keeps a row
+ * per file -- that is what makes it a record -- but five hundred lines
+ * saying the same thing about the same archive is not a history anybody
+ * reads, so the rows of one action are counted up into one of these.
  *
  * The names are what they were at the time, not references, because the
  * record has to survive what it describes -- a deleted file has no row left,
@@ -105,18 +110,19 @@ export type MediaFilter = 'all' | 'video' | 'photo';
  * `kind` says which of the two folder fields mean anything, and an absent
  * one that does mean something is Uncategorised:
  *
- *   import  toFolder   -- where it landed
- *   move    both       -- where it was, where it went
- *   delete  fromFolder -- where it had been
+ *   import  toFolder   -- where they landed
+ *   move    both       -- where they were, where they went
+ *   delete  fromFolder -- where they had been
  */
 export type HistoryEvent = {
+  /** The newest of the rows behind this line, and what pages by it. */
   id: number;
   kind: 'import' | 'move' | 'delete';
   at: number;
-  /** Absent once the file is gone, which a deletion makes true at once. */
-  assetId?: string;
-  fileName: string;
-  assetType: 'video' | 'photo';
+  /** How many files this one line stands for; at least one. */
+  itemCount: number;
+  /** Their name, when the line stands for exactly one file. */
+  fileName?: string;
   fromFolder?: string;
   toFolder?: string;
 };
