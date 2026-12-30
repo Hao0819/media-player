@@ -459,7 +459,7 @@ export function ImportingScreen({ route, navigation }: Props) {
         no chance to ask anything at all. Waiting until it is over also means
         the choice is made knowing how much actually got in.
 
-        It is the ordinary move sheet, so "a new folder" is already one of the
+        It is the ordinary move screen, so "a new folder" is already one of the
         answers, and so is copying rather than moving.
       */}
       {/*

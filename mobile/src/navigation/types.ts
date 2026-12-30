@@ -95,7 +95,7 @@ export type RootStackParamList = {
    */
   NewFolder: { parentId?: string; parentName?: string } | undefined;
   /**
-   * 4 Move to folder, bottom sheet.
+   * 4 Move to folder, a pushed screen.
    *
    * fromFolderId is the folder the items are leaving, so that one is not
    * offered as a destination.

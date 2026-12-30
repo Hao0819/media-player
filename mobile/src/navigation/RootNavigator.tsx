@@ -18,7 +18,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
  * The root stack, in four groups:
  *   1. Tabs                                 the tab bar
  *   2. Pushed screens with a back header    Folder / Importing
- *   3. Bottom sheets                        NewFolder / MoveTo
+ *   3. Bottom sheet                         NewFolder
  *   4. Immersive full screen, own controls  Player / Photo
  */
 export function RootNavigator() {
@@ -42,6 +42,20 @@ export function RootNavigator() {
         <Stack.Screen name="Importing" component={ImportingScreen} />
         <Stack.Screen name="ConvertToMp4" component={ConvertScreen} />
         <Stack.Screen name="Recent" component={RecentScreen} />
+        {/*
+         * Move-to is a pushed screen rather than a sheet.
+         *
+         * It walks the folder tree a level at a time, so it is a list that
+         * gets scrolled, and a sheet fights whatever is scrolled inside it:
+         * BottomSheetBehavior takes over a drag the moment the list reaches
+         * its top, which closed this screen halfway through scrolling back
+         * up. react-native-screens guards the commonest case of that
+         * (ScrollStopsAtTopBottomSheetBehavior) but the sheet is always
+         * draggable and hideable -- both are fixed in SheetDelegate, with no
+         * prop to turn either off -- so the only way to stop losing the
+         * screen mid-gesture is not to put it in a sheet.
+         */}
+        <Stack.Screen name="MoveTo" component={MoveToScreen} />
       </Stack.Group>
 
       <Stack.Group
@@ -53,7 +67,6 @@ export function RootNavigator() {
           contentStyle: { backgroundColor: colors.card },
         }}>
         <Stack.Screen name="NewFolder" component={NewFolderScreen} />
-        <Stack.Screen name="MoveTo" component={MoveToScreen} />
       </Stack.Group>
 
       <Stack.Group screenOptions={{ animation: 'fade' }}>

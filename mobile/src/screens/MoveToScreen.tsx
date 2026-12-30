@@ -74,7 +74,7 @@ export function MoveToScreen({ route, navigation }: Props) {
   const { t } = useI18n();
 
   const [folders, setFolders] = useState<readonly FolderPath[]>([]);
-  /** The folder being moved, when one is. Its name heads the sheet. */
+  /** The folder being moved, when one is. Its name heads the screen. */
   const [movingName, setMovingName] = useState('');
 
   /**

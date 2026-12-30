@@ -35,7 +35,7 @@ const MAX_NAME_LENGTH = 60;
 export function NewFolderScreen({ route, navigation }: Props) {
   /**
    * Which folder the new one goes in, or undefined for the top level. The
-   * folder screen passes its own id; the library and the move sheet pass
+   * folder screen passes its own id; the library and the move screen pass
    * nothing, so a folder made from either lands at the top.
    */
   const parentId = route.params?.parentId;
