@@ -25,6 +25,12 @@ export type Folder = {
   coverAssetId?: string;
   isPrivate: boolean;
   /**
+   * On the favourites shelf: listed only there, and left out of the library
+   * and its counts. Nothing about it is locked, and nothing is re-filed --
+   * it stays where it is, and comes straight back when taken off.
+   */
+  isFavourite: boolean;
+  /**
    * The folder this one sits in. Undefined is the top level of the library,
    * the same way an asset with no folderId is Uncategorised.
    */

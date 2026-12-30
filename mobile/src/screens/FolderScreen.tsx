@@ -31,6 +31,7 @@ import {
   listFolderTree,
   renameFolder,
   setFolderCover,
+  setFolderFavourite,
   setFolderPinned,
   setFolderPrivate,
   sortFolderByName,
@@ -93,6 +94,8 @@ export function FolderScreen({ route, navigation }: Props) {
    * database says.
    */
   const [pinned, setPinned] = useState(false);
+  /** On the favourites shelf, so the menu can offer the other one. */
+  const [favourite, setFavourite] = useState(false);
   /** The "where is this folder" card, when it is up. */
   const [whereIs, setWhereIs] = useState<string | null>(null);
   const [lockable, setLockable] = useState<LockStatus | null>(null);
@@ -262,7 +265,9 @@ export function FolderScreen({ route, navigation }: Props) {
       // read: the contents say nothing about the folder holding them.
       getFolder(folderId)
         .then(folder => {
-          if (!cancelled) setPinned(folder?.pinnedAt !== undefined);
+          if (cancelled) return;
+          setPinned(folder?.pinnedAt !== undefined);
+          setFavourite(folder?.isFavourite === true);
         })
         .catch(() => {});
 
@@ -636,6 +641,19 @@ export function FolderScreen({ route, navigation }: Props) {
     });
 
     folderActions.push(
+      {
+        label: favourite
+          ? t('folder.offFavourites')
+          : t('folder.onFavourites'),
+        onPress: () => {
+          setMenuOpen(false);
+          setNote(null);
+          const next = !favourite;
+          setFolderFavourite(folderId, next)
+            .then(() => setFavourite(next))
+            .catch(() => setNote(t('folder.favouriteFailed')));
+        },
+      },
       {
         label: pinned ? t('folder.unpin') : t('folder.pin'),
         onPress: () => {

@@ -25,13 +25,14 @@ import {
   UNCATEGORISED_ID,
   type Folder,
   type LibrarySnapshot,
-  type MediaFilter,
+  type LibraryView,
 } from '../services/library';
 import { formatDuration, type MediaItem } from '../services/mediaLibrary';
 import {
   deleteFolder,
   FolderNameTaken,
   renameFolder,
+  setFolderFavourite,
   setFolderPinned,
 } from '../db';
 import { MIN_TOUCH, colors, fontSize, radius, spacing } from '../theme';
@@ -52,7 +53,15 @@ export function LibraryScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useI18n();
 
-  const [filter, setFilter] = useState<MediaFilter>('all');
+  /**
+   * Which of the chips is on.
+   *
+   * Three of them narrow by kind and the fourth swaps the folders for the
+   * ones on the shelf, so this is a view rather than a filter; loadLibrary
+   * is the one that knows the difference.
+   */
+  const [view, setView] = useState<LibraryView>('all');
+  const onShelf = view === 'favourite';
   const [snapshot, setSnapshot] = useState<LibrarySnapshot>(EMPTY_SNAPSHOT);
   /**
    * Whether the read itself failed, which is not the same as the library being
@@ -120,7 +129,7 @@ export function LibraryScreen() {
    */
   const reload = useCallback(
     () =>
-      loadLibrary(filter)
+      loadLibrary(view)
         .then(next => {
           setSnapshot(next);
           setFailed(false);
@@ -129,13 +138,13 @@ export function LibraryScreen() {
           setSnapshot(EMPTY_SNAPSHOT);
           setFailed(true);
         }),
-    [filter],
+    [view],
   );
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      loadLibrary(filter)
+      loadLibrary(view)
         .then(next => {
           if (!cancelled) {
             setSnapshot(next);
@@ -156,7 +165,7 @@ export function LibraryScreen() {
         setPicking(false);
         setPicked(new Set());
       };
-    }, [filter]),
+    }, [view]),
   );
 
   const onRename = useCallback(() => {
@@ -205,6 +214,17 @@ export function LibraryScreen() {
         },
       },
       {
+        label: folder.favourite
+          ? t('folder.offFavourites')
+          : t('folder.onFavourites'),
+        onPress: () => {
+          setMenuFor(null);
+          setFolderFavourite(folder.id, !folder.favourite)
+            .then(reload)
+            .catch(() => setActionFailed(t('folder.favouriteFailed')));
+        },
+      },
+      {
         label: folder.pinned ? t('folder.unpin') : t('folder.pin'),
         onPress: () => {
           setMenuFor(null);
@@ -239,11 +259,12 @@ export function LibraryScreen() {
     ];
   }, [menuFor, reload, navigation, t]);
 
-  const filterOptions: readonly FilterOption[] = useMemo(
+  const filterOptions: readonly FilterOption<LibraryView>[] = useMemo(
     () => [
       { value: 'all', label: t('library.filterAll') },
       { value: 'video', label: t('library.filterVideo') },
       { value: 'photo', label: t('library.filterPhoto') },
+      { value: 'favourite', label: t('library.filterFavourite') },
     ],
     [t],
   );
@@ -425,17 +446,28 @@ export function LibraryScreen() {
       ) : null}
 
       <View style={styles.chips}>
-        <FilterChips options={filterOptions} value={filter} onChange={setFilter} />
+        <FilterChips options={filterOptions} value={view} onChange={setView} />
       </View>
 
       <View style={styles.sectionRow}>
-        <Text style={styles.sectionTitle}>{t('library.foldersSection')}</Text>
-        <Pressable
-          onPress={() => navigation.navigate('NewFolder')}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
-          <Text style={styles.textButtonLabel}>+ {t('library.newFolderAction')}</Text>
-        </Pressable>
+        <Text style={styles.sectionTitle}>
+          {onShelf ? t('library.shelfSection') : t('library.foldersSection')}
+        </Text>
+        {/*
+          Not on the shelf. A folder is made where folders are made, and one
+          made from here would be put somewhere else and vanish from the
+          screen that offered to make it.
+        */}
+        {!onShelf ? (
+          <Pressable
+            onPress={() => navigation.navigate('NewFolder')}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}>
+            <Text style={styles.textButtonLabel}>
+              + {t('library.newFolderAction')}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

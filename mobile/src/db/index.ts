@@ -21,6 +21,7 @@ export {
   sortFolderByName,
   listRecent,
   countByType,
+  countByTypeOnShelf,
   countByTypeInFolder,
 } from './assets';
 
@@ -33,6 +34,7 @@ export {
   renameFolder,
   setFolderCover,
   setFolderPrivate,
+  setFolderFavourite,
   deleteFolder,
   listFolders,
   listFolderTree,

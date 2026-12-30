@@ -3,17 +3,29 @@ import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import type { MediaFilter } from '../services/library';
 import { MIN_TOUCH, colors, fontSize, spacing } from '../theme';
 
-export type FilterOption = { value: MediaFilter; label: string };
+export type FilterOption<V extends string = MediaFilter> = {
+  value: V;
+  label: string;
+};
 
-/** All / Videos / Photos. Scrolls horizontally so long labels are not clipped */
-export function FilterChips({
+/**
+ * The row above the library: All / Videos / Photos, and whatever else the
+ * library decides belongs beside them.
+ *
+ * Generic over the value, because the row has stopped being only about the
+ * kind of file. What the chips mean is the library's business; drawing them
+ * and saying which is on is this component's.
+ *
+ * Scrolls horizontally so long labels are not clipped.
+ */
+export function FilterChips<V extends string = MediaFilter>({
   options,
   value,
   onChange,
 }: {
-  options: readonly FilterOption[];
-  value: MediaFilter;
-  onChange: (next: MediaFilter) => void;
+  options: readonly FilterOption<V>[];
+  value: V;
+  onChange: (next: V) => void;
 }) {
   return (
     <ScrollView

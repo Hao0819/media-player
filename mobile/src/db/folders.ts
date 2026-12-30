@@ -14,6 +14,7 @@ function toFolder(row: Record<string, Scalar>): Folder {
       row.cover_asset_id === null ? undefined : String(row.cover_asset_id),
     // SQLite has no boolean type; the column holds 0 or 1.
     isPrivate: Number(row.is_private) === 1,
+    isFavourite: Number(row.is_favourite) === 1,
     parentId: row.parent_id == null ? undefined : String(row.parent_id),
     pinnedAt: row.pinned_at == null ? undefined : Number(row.pinned_at),
     createdAt: Number(row.created_at),
@@ -92,6 +93,9 @@ export async function createFolder(input: {
     name,
     coverAssetId: input.coverAssetId,
     isPrivate: input.isPrivate ?? false,
+    // Made on the shelf is not a thing anyone has asked for; a new folder
+    // goes where new folders go, and can be put on it afterwards.
+    isFavourite: false,
     parentId: input.parentId ?? undefined,
     createdAt: Date.now(),
   };
@@ -261,6 +265,24 @@ export async function setFolderPrivate(
   ]);
 }
 
+/**
+ * Put a folder on the favourites shelf, or take it off.
+ *
+ * Only where it is listed changes. The folder keeps its place in the tree,
+ * so taking it off puts it back where it was rather than at the top level,
+ * and nothing inside it moves at all.
+ */
+export async function setFolderFavourite(
+  id: string,
+  isFavourite: boolean,
+): Promise<void> {
+  const db = await getDatabase();
+  await db.execute('UPDATE folders SET is_favourite = ? WHERE id = ?', [
+    isFavourite ? 1 : 0,
+    id,
+  ]);
+}
+
 export async function deleteFolder(id: string): Promise<void> {
   const db = await getDatabase();
   await db.execute('DELETE FROM folders WHERE id = ?', [id]);
@@ -340,11 +362,27 @@ export async function listFolderTree(): Promise<readonly FolderPath[]> {
 export async function listFolderSummaries(
   filter: MediaFilter = 'all',
   parentId: string | null = null,
+  options?: {
+    /**
+     * List the shelf instead of a level: every folder on it, wherever in
+     * the tree it sits, and parentId is not consulted.
+     */
+    favourites?: boolean;
+  },
 ): Promise<readonly FolderSummary[]> {
   const db = await getDatabase();
   const { sql: typeSql, params: typeParams } = filterClause(filter, 'a.type');
-  const parentSql = parentId === null ? 'parent_id IS NULL' : 'parent_id = ?';
-  const parentParams: Scalar[] = parentId === null ? [] : [parentId];
+  const favourites = options?.favourites ?? false;
+
+  // Which folders this call is about. Written so it reads the same with or
+  // without an f. in front of it, because it is used both ways below: in
+  // the one place the bare column resolves against the only table there is.
+  const rootSql = favourites
+    ? 'is_favourite = 1'
+    : `${parentId === null ? 'parent_id IS NULL' : 'parent_id = ?'}
+        AND is_favourite = 0`;
+  const rootParams: Scalar[] =
+    favourites || parentId === null ? [] : [parentId];
 
   // A locked folder is not walked into. Counting its items into the folder
   // above it, and drawing its thumbnails on that folder's cover, would put
@@ -359,13 +397,17 @@ export async function listFolderSummaries(
   // anywhere in the branch, which for a folder of folders meant its cover
   // came from whichever subfolder was filled most recently.
   const branch = `WITH RECURSIVE descendants(root, id, branch_at) AS (
-       SELECT id, id, 0 FROM folders WHERE ${parentSql}
+       SELECT id, id, 0 FROM folders WHERE ${rootSql}
        UNION
        SELECT d.root, f.id,
               CASE WHEN d.id = d.root THEN f.created_at ELSE d.branch_at END
          FROM folders f
          JOIN descendants d ON f.parent_id = d.id
-        WHERE f.is_private = 0
+        -- Neither a locked folder nor a shelved one is walked into. Their
+        -- items would otherwise be counted into the folder above and their
+        -- pictures drawn on its cover, which is the whole of what being
+        -- kept out of the library means.
+        WHERE f.is_private = 0 AND f.is_favourite = 0
      )`;
 
   const foldersResult = await db.execute(
@@ -378,9 +420,9 @@ export async function listFolderSummaries(
             (SELECT COUNT(*) FROM folders c WHERE c.parent_id = f.id)
               AS child_count
        FROM folders f
-      WHERE f.${parentSql}
+      WHERE f.${rootSql}
       ORDER BY f.pinned_at IS NULL, f.pinned_at DESC, f.created_at`,
-    [...parentParams, ...typeParams, ...parentParams],
+    [...rootParams, ...typeParams, ...rootParams],
   );
 
   const coversResult = await db.execute(
@@ -410,7 +452,7 @@ export async function listFolderSummaries(
         WHERE 1 = 1${typeSql}
      )
      WHERE rn <= ?`,
-    [...parentParams, ...typeParams, COVER_SLOTS],
+    [...rootParams, ...typeParams, COVER_SLOTS],
   );
 
   const covers = new Map<string, string[]>();

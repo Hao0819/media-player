@@ -108,8 +108,9 @@ export async function recordDeletes(
 /**
  * The history, newest first.
  *
- * Private twice over: an event marked private when it happened never shows,
- * and neither does one whose file has since been moved into a locked folder.
+ * Hidden twice over: an event marked private when it happened never shows,
+ * and neither does one whose file has since been moved somewhere kept out of
+ * the way -- a locked folder, or a folder put on the favourites shelf.
  * The first covers what was locked at the time, including deletions, whose
  * file is not there to be asked; the second covers a file locked away after
  * the fact, whose earlier life would otherwise still be on display.
@@ -128,12 +129,17 @@ export async function listEvents(options?: {
   const before = options?.before;
 
   const result = await db.execute(
-    `SELECT e.* FROM events e
+    `WITH RECURSIVE hidden(id) AS (
+       SELECT id FROM folders WHERE is_private = 1 OR is_favourite = 1
+       UNION
+       SELECT f.id FROM folders f JOIN hidden h ON f.parent_id = h.id
+     )
+     SELECT e.* FROM events e
        LEFT JOIN assets a ON a.id = e.asset_id
       WHERE e.private = 0
         AND (a.id IS NULL
              OR a.folder_id IS NULL
-             OR a.folder_id NOT IN (SELECT id FROM folders WHERE is_private = 1))
+             OR a.folder_id NOT IN (SELECT id FROM hidden))
         ${before === undefined ? '' : 'AND e.id < ?'}
       ORDER BY e.id DESC
       LIMIT ?`,

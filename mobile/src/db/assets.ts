@@ -258,8 +258,31 @@ export async function setAssetThumb(
  *
  * Uncategorised is not private, so a null folder stays in.
  */
-const NOT_PRIVATE = `(folder_id IS NULL
-      OR folder_id NOT IN (SELECT id FROM folders WHERE is_private = 1))`;
+/**
+ * The folders whose contents stay out of the places that show things
+ * without being asked, and everything underneath them.
+ *
+ * Recursive, and it has to be. The flat version asked only about the folder
+ * an asset sits in directly, so a folder inside a locked one was not locked:
+ * its pictures went on being counted, searched and drawn on the library page
+ * while its parent kept its lock. Nesting is exactly how a person would
+ * organise the things they wanted out of the way.
+ *
+ * Two reasons to be in here, and they are different reasons. Private is a
+ * lock the phone opens. A favourite is a shelf: nothing is hidden from
+ * anyone, it has simply been put somewhere else to be looked at on purpose.
+ * They share this list because they share one consequence -- not appearing
+ * unasked -- and nothing else.
+ */
+const HIDDEN_CTE = `WITH RECURSIVE hidden(id) AS (
+       SELECT id FROM folders WHERE is_private = 1 OR is_favourite = 1
+       UNION
+       SELECT f.id FROM folders f JOIN hidden h ON f.parent_id = h.id
+     )`;
+
+/** Uncategorised is neither locked nor shelved, so a null folder stays in. */
+const NOT_HIDDEN = `(folder_id IS NULL
+      OR folder_id NOT IN (SELECT id FROM hidden))`;
 
 /** The newest imports outside private folders, for "Recently added". */
 /**
@@ -278,8 +301,9 @@ export async function searchAssets(
   const db = await getDatabase();
   const escaped = term.replace(/[\\%_]/g, match => `\\${match}`);
   const result = await db.execute(
-    `SELECT * FROM assets
-      WHERE file_name LIKE ? ESCAPE '\\' AND ${NOT_PRIVATE}
+    `${HIDDEN_CTE}
+     SELECT * FROM assets
+      WHERE file_name LIKE ? ESCAPE '\\' AND ${NOT_HIDDEN}
       ORDER BY imported_at DESC, position ASC
       LIMIT ?`,
     [`%${escaped}%`, limit],
@@ -290,13 +314,50 @@ export async function searchAssets(
 export async function listRecent(limit = 20): Promise<readonly Asset[]> {
   const db = await getDatabase();
   const result = await db.execute(
-    `SELECT * FROM assets
-      WHERE ${NOT_PRIVATE}
+    `${HIDDEN_CTE}
+     SELECT * FROM assets
+      WHERE ${NOT_HIDDEN}
       ORDER BY imported_at DESC, position ASC
       LIMIT ?`,
     [limit],
   );
   return result.rows.map(toAsset);
+}
+
+/**
+ * The same count, but of what is on the favourites shelf.
+ *
+ * Its own query rather than a flag on the one below, because the two ask
+ * opposite questions and share only their shape: that one counts what is
+ * not hidden, this one counts one of the two reasons for being hidden.
+ *
+ * A locked folder on the shelf, or under one, still stays out. Being put
+ * somewhere else to look at is not being unlocked.
+ */
+export async function countByTypeOnShelf(): Promise<{
+  videoCount: number;
+  photoCount: number;
+}> {
+  const db = await getDatabase();
+  const result = await db.execute(
+    `WITH RECURSIVE shelf(id) AS (
+       SELECT id FROM folders WHERE is_favourite = 1 AND is_private = 0
+       UNION
+       SELECT f.id FROM folders f JOIN shelf s ON f.parent_id = s.id
+        WHERE f.is_private = 0
+     )
+     SELECT type, COUNT(*) AS n FROM assets
+      WHERE folder_id IN (SELECT id FROM shelf)
+      GROUP BY type`,
+  );
+
+  let videoCount = 0;
+  let photoCount = 0;
+  for (const row of result.rows) {
+    if (row.type === 'video') videoCount = Number(row.n);
+    if (row.type === 'photo') photoCount = Number(row.n);
+  }
+  return { videoCount, photoCount };
 }
 
 /**
@@ -312,8 +373,9 @@ export async function countByType(): Promise<{
 }> {
   const db = await getDatabase();
   const result = await db.execute(
-    `SELECT type, COUNT(*) AS n FROM assets
-      WHERE ${NOT_PRIVATE}
+    `${HIDDEN_CTE}
+     SELECT type, COUNT(*) AS n FROM assets
+      WHERE ${NOT_HIDDEN}
       GROUP BY type`,
   );
 

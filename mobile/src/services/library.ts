@@ -1,6 +1,7 @@
 import {
   countByType,
   countByTypeInFolder,
+  countByTypeOnShelf,
   countUncategorised,
   listAssets,
   listFolderSummaries,
@@ -16,6 +17,16 @@ import { Image } from 'react-native';
 import { ensureVideoFacts } from './videoThumbnails';
 
 export type { MediaFilter };
+
+/**
+ * What the chips above the library choose between.
+ *
+ * Three of them pick a kind of file; the fourth picks a different set of
+ * folders altogether. They share a row because that is where a person
+ * looks to change what the library is showing, but they are not the same
+ * question, which is why this is its own type and not another MediaFilter.
+ */
+export type LibraryView = MediaFilter | 'favourite';
 
 /**
  * The id the Uncategorised row carries on screen.
@@ -36,6 +47,8 @@ export type Folder = {
   childCount: number;
   /** A private folder; opening it requires biometric unlock */
   locked: boolean;
+  /** On the favourites shelf: listed there and nowhere else. */
+  favourite: boolean;
   /** Kept at the top of the list it is in. */
   pinned: boolean;
   /**
@@ -99,6 +112,7 @@ function toFolder(summary: FolderSummary): Folder {
     itemCount: summary.itemCount,
     childCount: summary.childCount,
     locked: summary.isPrivate,
+    favourite: summary.isFavourite,
     pinned: summary.pinnedAt !== undefined,
     // A locked folder shows no thumbnails at all. The lock badge used to sit
     // on top of four pictures of what it was meant to be keeping shut.
@@ -118,12 +132,21 @@ function toFolder(summary: FolderSummary): Folder {
  * the screen wait for the sum of four round trips rather than the slowest one.
  */
 export async function loadLibrary(
-  filter: MediaFilter,
+  view: LibraryView,
 ): Promise<LibrarySnapshot> {
+  const favourites = view === 'favourite';
+  // The shelf shows every kind. Narrowing it by kind as well would need a
+  // second row of chips, and nobody asked for one.
+  const filter: MediaFilter = favourites ? 'all' : view;
+
   const [summaries, counts, uncategorised] = await Promise.all([
-    listFolderSummaries(filter),
-    countByType(),
-    countUncategorised(filter),
+    listFolderSummaries(filter, null, { favourites }),
+    // The counts have to describe what is on screen. On the shelf that is
+    // the shelf's own total, not the library's, which excludes it.
+    favourites ? countByTypeOnShelf() : countByType(),
+    // Uncategorised is the absence of a folder, so it cannot be put on a
+    // shelf, and there is nothing for it to be doing on one.
+    favourites ? Promise.resolve(0) : countUncategorised(filter),
   ]);
 
   const folders = summaries.map(toFolder);
@@ -141,6 +164,7 @@ export async function loadLibrary(
       itemCount: uncategorised,
       childCount: 0,
       locked: false,
+      favourite: false,
     // Uncategorised is already first; pinning it would mean nothing.
     pinned: false,
       coverUris: [],

@@ -159,6 +159,17 @@ const MIGRATIONS: ReadonlyArray<readonly string[]> = [
      )`,
     'CREATE INDEX idx_events_asset ON events (asset_id)',
   ],
+
+  // 7 -> 8: a shelf to put folders on, away from the rest of the library.
+  //
+  // A flag, not a folder: a real folder to move things into would move them,
+  // and what is wanted is the same folder in the same place, kept out of the
+  // way. Nothing is re-filed, so taking a folder off the shelf puts it back
+  // exactly where it was.
+  //
+  // Not the same as private, and both can be true. Private asks the phone
+  // who you are before it opens; this only decides where a folder is listed.
+  ['ALTER TABLE folders ADD COLUMN is_favourite INTEGER NOT NULL DEFAULT 0'],
 ];
 
 /** The version a fresh or fully migrated database reports. */
