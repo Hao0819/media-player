@@ -60,6 +60,17 @@ export function SettingsScreen() {
       </Pressable>
 
       <Pressable
+        onPress={() => navigation.navigate('History')}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+        <View style={styles.rowText}>
+          <Text style={styles.rowLabel}>{t('settings.history')}</Text>
+          <Text style={styles.rowHint}>{t('settings.historyHint')}</Text>
+        </View>
+        <Text style={styles.chevron}>{'\u203a'}</Text>
+      </Pressable>
+
+      <Pressable
         onPress={sweep}
         accessibilityRole="button"
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}>

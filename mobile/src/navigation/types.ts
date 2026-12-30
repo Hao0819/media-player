@@ -88,6 +88,9 @@ export type RootStackParamList = {
   /** Lately imported, reached from Settings rather than shown on the library */
   Recent: undefined;
 
+  /** What came in, moved or went. Reached from Settings, beside Recent. */
+  History: undefined;
+
   /** 2 New folder, bottom sheet */
   /**
    * 2 New folder. parentId puts the new one inside that folder; without it

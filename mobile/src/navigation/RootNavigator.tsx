@@ -4,6 +4,7 @@ import { FolderScreen } from '../screens/FolderScreen';
 import { ConvertScreen } from '../screens/ConvertScreen';
 import { ImportingScreen } from '../screens/ImportingScreen';
 import { RecentScreen } from '../screens/RecentScreen';
+import { HistoryScreen } from '../screens/HistoryScreen';
 import { MoveToScreen } from '../screens/MoveToScreen';
 import { NewFolderScreen } from '../screens/NewFolderScreen';
 import { PhotoScreen } from '../screens/PhotoScreen';
@@ -42,6 +43,7 @@ export function RootNavigator() {
         <Stack.Screen name="Importing" component={ImportingScreen} />
         <Stack.Screen name="ConvertToMp4" component={ConvertScreen} />
         <Stack.Screen name="Recent" component={RecentScreen} />
+        <Stack.Screen name="History" component={HistoryScreen} />
         {/*
          * Move-to is a pushed screen rather than a sheet.
          *
