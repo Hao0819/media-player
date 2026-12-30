@@ -337,6 +337,46 @@ export function MoveToScreen({ route, navigation }: Props) {
         </View>
       ) : null}
 
+      {/*
+        The first row of the list, not the last.
+        At the foot it was behind however many folders this level holds, so
+        making one meant scrolling past all of them first -- and making a
+        folder is what someone does precisely when none of those is the one
+        they want.
+
+        Held back until the first read finishes: "here" is worked out from
+        the list, so a tap before it arrives would read as the top level and
+        quietly make the folder somewhere other than where the user stands.
+      */}
+      {!loading ? (
+        <Pressable
+          onPress={() => {
+            // Remembered now, while the list is still the old one.
+            //
+            // Not for a folder move: picking a destination there acts at
+            // once rather than asking, so offering the new folder would
+            // move the folder into it without the user having said to.
+            awaitingNew.current =
+              !movingFolders
+                ? new Set(folders.map(folder => folder.id))
+                : null;
+            // Made inside the level being stood in, not at the top. Walking
+            // into kakao and then making a folder means making one in kakao;
+            // dropping it at the top would undo the walk.
+            navigation.navigate(
+              'NewFolder',
+              here === undefined
+                ? undefined
+                : { parentId: here.id, parentName: here.name },
+            );
+          }}
+          disabled={busy}
+          style={styles.row}
+          accessibilityRole="button">
+          <Text style={styles.newLabel}>{t('moveTo.newFolder')}</Text>
+        </Pressable>
+      ) : null}
+
       {/* Searching looks through the whole tree, so the level steps aside. */}
       {!loading && query.trim() !== ''
         ? matching.map(folder => (
@@ -463,33 +503,6 @@ export function MoveToScreen({ route, navigation }: Props) {
       fromFolderId === UNCATEGORISED_ID ? (
         <Text style={styles.empty}>{t('moveTo.noFolders')}</Text>
       ) : null}
-
-      <Pressable
-        onPress={() => {
-          // Remembered now, while the list is still the old one.
-          //
-          // Not for a folder move: picking a destination there acts at once
-          // rather than asking, so offering the new folder would move the
-          // folder into it without the user having said to.
-          awaitingNew.current =
-            !movingFolders
-              ? new Set(folders.map(folder => folder.id))
-              : null;
-          // Made inside the level being stood in, not at the top. Walking
-          // into kakao and then making a folder means making one in kakao;
-          // dropping it at the top would undo the walk.
-          navigation.navigate(
-            'NewFolder',
-            here === undefined
-              ? undefined
-              : { parentId: here.id, parentName: here.name },
-          );
-        }}
-        disabled={busy}
-        style={styles.row}
-        accessibilityRole="button">
-        <Text style={styles.newLabel}>{t('moveTo.newFolder')}</Text>
-      </Pressable>
 
       <Pressable
         onPress={navigation.goBack}
