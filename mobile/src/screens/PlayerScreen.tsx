@@ -236,19 +236,22 @@ export function PlayerScreen({ route, navigation }: Props) {
    * width come in behind it.
    */
   const inlineSize = useMemo(() => {
-    if (pictureRatio === null) return null;
+    // 16:9 while nothing is known yet: the full width, and a height that
+    // holds about the room the real picture will want.
+    if (pictureRatio === null) return { aspectRatio: 16 / 9 };
     const cap = windowSize.height * INLINE_MAX;
-    return windowSize.width / pictureRatio <= cap
-      ? { aspectRatio: pictureRatio }
-      : {
-          // Both sides, rather than a ratio and one of them. The surface
-          // already asks for the full width, and a style merged over
-          // another cannot be counted on to take a value back out.
-          width: cap * pictureRatio,
-          height: cap,
-          alignSelf: 'center' as const,
-        };
+    // Wide enough to fit: the full width, the height following the ratio.
+    if (windowSize.width / pictureRatio <= cap) {
+      return { aspectRatio: pictureRatio };
+    }
+    // Too tall for the cap: both sides given outright, and no ratio left in
+    // the style for Yoga to prefer to them.
+    return {
+      width: cap * pictureRatio,
+      height: cap,
+    };
   }, [pictureRatio, windowSize.height, windowSize.width]);
+
 
   /**
    * The speed to go back to when the finger lifts. Null when nothing is
@@ -1151,11 +1154,15 @@ const styles = StyleSheet.create({
     fontSize: fontSize.heading,
     fontWeight: '600',
   },
-  // 16:9 is the shape held before a video says what shape it is; inlineSize
-  // replaces it on load.
+  // No shape of its own. It used to carry aspectRatio: 16 / 9, and a style
+  // merged on top could not take that back: given a definite height and a
+  // ratio, Yoga works the width out from the two and throws away the width
+  // it was handed. A 9:16 video asked for 278 wide and was laid out 877 --
+  // 494 x 16 / 9 -- so the picture area ran off both sides of a 360 wide
+  // screen and took the controls drawn along its edges with it. The shape
+  // comes from inlineSize alone now, 16:9 included.
   surface: {
     width: '100%',
-    aspectRatio: 16 / 9,
     marginTop: spacing.xs,
     alignSelf: 'center',
     backgroundColor: colors.videoSurface,
