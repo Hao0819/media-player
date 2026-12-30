@@ -122,6 +122,43 @@ const MIGRATIONS: ReadonlyArray<readonly string[]> = [
     'ALTER TABLE assets ADD COLUMN width INTEGER',
     'ALTER TABLE assets ADD COLUMN height INTEGER',
   ],
+
+  // 6 -> 7: what came in, what moved, and what went.
+  //
+  // The names are copied in rather than referenced. A record of a deletion
+  // outlives the row it is about by definition, and a folder can be renamed
+  // or deleted under a record that named it: a foreign key would leave the
+  // history either lying or empty, which is the one thing a history may not
+  // be. What the table holds is what was true when it happened.
+  //
+  // INTEGER PRIMARY KEY, so SQLite's own rowid numbers these. Nothing refers
+  // to an event, so an id of our own would only be work; and because the
+  // numbers rise with every insert, ordering by id is ordering by when,
+  // which beats ordering by the stamp -- a whole import shares one of those.
+  //
+  // Whether an event is private is decided as it is written: whether either
+  // side of it, where the file was or where it went, was a private folder.
+  // A lock that only covered where a file is now would still have let the
+  // history say what had been locked away, and what had just been let out.
+  [
+    `CREATE TABLE events (
+       id          INTEGER PRIMARY KEY,
+       kind        TEXT    NOT NULL CHECK (kind IN ('import', 'move', 'delete')),
+       at          INTEGER NOT NULL,
+       -- Kept for the ones still here, and meaningless after a delete: it is
+       -- how an event is checked against where its file has got to since.
+       asset_id    TEXT,
+       file_name   TEXT    NOT NULL,
+       asset_type  TEXT    NOT NULL CHECK (asset_type IN ('video', 'photo')),
+       -- Null is Uncategorised on a move or a delete, and nothing at all on
+       -- an import, which comes from outside the library. Which it means is
+       -- decided by kind.
+       from_folder TEXT,
+       to_folder   TEXT,
+       private     INTEGER NOT NULL DEFAULT 0
+     )`,
+    'CREATE INDEX idx_events_asset ON events (asset_id)',
+  ],
 ];
 
 /** The version a fresh or fully migrated database reports. */

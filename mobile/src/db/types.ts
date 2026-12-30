@@ -88,3 +88,29 @@ export type FolderPath = Folder & {
  * thousands of rows belongs in SQL, not in a JavaScript array.
  */
 export type MediaFilter = 'all' | 'video' | 'photo';
+
+/**
+ * One thing that happened to a file: it came in, it moved, or it went.
+ *
+ * The names are what they were at the time, not references, because the
+ * record has to survive what it describes -- a deleted file has no row left,
+ * and a folder can be renamed or deleted under a record that named it.
+ *
+ * `kind` says which of the two folder fields mean anything, and an absent
+ * one that does mean something is Uncategorised:
+ *
+ *   import  toFolder   -- where it landed
+ *   move    both       -- where it was, where it went
+ *   delete  fromFolder -- where it had been
+ */
+export type HistoryEvent = {
+  id: number;
+  kind: 'import' | 'move' | 'delete';
+  at: number;
+  /** Absent once the file is gone, which a deletion makes true at once. */
+  assetId?: string;
+  fileName: string;
+  assetType: 'video' | 'photo';
+  fromFolder?: string;
+  toFolder?: string;
+};

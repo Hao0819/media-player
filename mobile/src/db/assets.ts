@@ -1,4 +1,5 @@
 import { getDatabase, newId } from './database';
+import { recordDeletes, recordImport, recordMoves } from './events';
 import type { Asset, MediaFilter } from './types';
 import type { Scalar } from '@op-engineering/op-sqlite';
 import { compareNatural } from '../services/naturalOrder';
@@ -93,6 +94,18 @@ export async function insertAsset(input: {
     ],
   );
 
+  // After the row, because the record is about a file that is now in the
+  // library: the insert is the moment it became true.
+  await recordImport(db, {
+    assetId: asset.id,
+    fileName: asset.fileName,
+    assetType: asset.type,
+    folderId: asset.folderId ?? null,
+    // The run's stamp, not the moment this one landed, so a whole import
+    // reads as the one thing it was.
+    at: asset.importedAt,
+  });
+
   return asset;
 }
 
@@ -108,6 +121,10 @@ export async function moveAssets(
 ): Promise<number> {
   if (assetIds.length === 0) return 0;
   const db = await getDatabase();
+
+  // Before the update, which is the last moment anything knows where these
+  // files were -- and where they were is half of what a move is.
+  await recordMoves(db, assetIds, folderId, Date.now());
 
   // One placeholder per id. Building the list from assetIds.length keeps the
   // ids as bound parameters; only the number of '?' depends on the input.
@@ -372,6 +389,11 @@ export async function deleteAssets(
 ): Promise<number> {
   if (assetIds.length === 0) return 0;
   const db = await getDatabase();
+
+  // Before the delete. Afterwards there is no row to read the name off, and
+  // the name is the whole of what a record of a deletion can say.
+  await recordDeletes(db, assetIds, Date.now());
+
   const placeholders = assetIds.map(() => '?').join(', ');
   const result = await db.execute(
     `DELETE FROM assets WHERE id IN (${placeholders})`,

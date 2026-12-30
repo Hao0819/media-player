@@ -42,10 +42,13 @@ export {
   countUncategorised,
 } from './folders';
 
+export { listEvents } from './events';
+
 export type {
   Folder,
   Asset,
   FolderPath,
   FolderSummary,
   MediaFilter,
+  HistoryEvent,
 } from './types';
