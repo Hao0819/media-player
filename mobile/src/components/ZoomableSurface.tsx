@@ -11,6 +11,11 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 const MIN_SCALE = 1;
 const MAX_SCALE = 5;
 
+/** How long a finger stays down before it is a hold rather than a tap. */
+const HOLD_MS = 400;
+/** How far it may wander while held before it is a drag instead. */
+const HOLD_SLOP = 24;
+
 type Props = {
   /** The area the content fills, measured by the caller. */
   width: number;
@@ -23,6 +28,16 @@ type Props = {
   onTap: (x: number) => void;
   /** Called when the content starts or stops being zoomed in. */
   onZoomChange?: (zoomed: boolean) => void;
+  /**
+   * A finger has been held down on the content, and has come back up.
+   *
+   * The end is reported even when the hold was cancelled rather than
+   * finished, so whatever the start turned on can always be turned off.
+   * It can also arrive without a start, when a finger lifts too soon for
+   * the hold to count: the caller decides what that means.
+   */
+  onHoldStart?: () => void;
+  onHoldEnd?: () => void;
   /** Put back to 1x whenever this changes. */
   resetKey?: string | number;
   accessibilityLabel: string;
@@ -49,6 +64,8 @@ export function ZoomableSurface({
   height,
   onTap,
   onZoomChange,
+  onHoldStart,
+  onHoldEnd,
   resetKey,
   accessibilityLabel,
   children,
@@ -169,8 +186,33 @@ export function ZoomableSurface({
       .onEnd(event => onTap(event.x))
       .runOnJS(true);
 
-    return Gesture.Exclusive(Gesture.Simultaneous(pinch, pan), tap);
-  }, [apply, height, limit, onTap, reset, width, zoomedIn]);
+    // Held down. Off while zoomed in: there a slow drag of the magnified
+    // picture begins exactly like a hold, and reading it as one would run
+    // the video off instead of moving the picture.
+    const hold = Gesture.LongPress()
+      .enabled(onHoldStart !== undefined && !zoomedIn)
+      .minDuration(HOLD_MS)
+      .maxDistance(HOLD_SLOP)
+      .onStart(() => onHoldStart?.())
+      // onFinalize rather than onEnd, so a hold that is cancelled gives
+      // back whatever it took as surely as one that is let go of.
+      .onFinalize(() => onHoldEnd?.())
+      .runOnJS(true);
+
+    // The hold is offered before the tap: it settles while the finger is
+    // still down, and a tap is only known about once it comes up.
+    return Gesture.Exclusive(Gesture.Simultaneous(pinch, pan), hold, tap);
+  }, [
+    apply,
+    height,
+    limit,
+    onHoldEnd,
+    onHoldStart,
+    onTap,
+    reset,
+    width,
+    zoomedIn,
+  ]);
 
   return (
     <GestureDetector gesture={gesture}>

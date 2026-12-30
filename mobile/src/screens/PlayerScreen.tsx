@@ -16,6 +16,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
   type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,6 +65,20 @@ const LIVE_SEEK_MS = 120;
 const SEEK_NEAR_S = 2;
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+
+/** The speed the picture runs at for as long as a finger holds it down. */
+const HOLD_RATE = 2;
+
+/**
+ * The most of the window an inline picture may take, before it has to give
+ * up its own shape.
+ *
+ * A 9:16 video at the full width of a phone is nearly twice as tall as it
+ * is wide, which is the whole screen and then some: the folder it came from
+ * would be pushed off the bottom and the player would read as full screen
+ * without being it.
+ */
+const INLINE_MAX = 0.62;
 
 /** How long the controls stay up after a tap, while playing. */
 const CONTROLS_TIMEOUT_MS = 3000;
@@ -114,6 +129,7 @@ function formatTime(seconds: number): string {
  */
 export function PlayerScreen({ route, navigation }: Props) {
   const insets = useSafeAreaInsets();
+  const windowSize = useWindowDimensions();
   const { t } = useI18n();
   const { folderId } = route.params;
 
@@ -186,7 +202,14 @@ export function PlayerScreen({ route, navigation }: Props) {
    */
   const [scrubbing, setScrubbing] = useState<number | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  const [portraitVideo, setPortraitVideo] = useState(false);
+  /**
+   * The picture's own width over its height, once a video has loaded.
+   *
+   * Null until then, and the surface keeps the 16:9 it has always reserved
+   * -- the shape most videos are, and so the least jarring guess to hold
+   * the space with for the moment before the real one is known.
+   */
+  const [pictureRatio, setPictureRatio] = useState<number | null>(null);
   const [siblings, setSiblings] = useState<readonly MediaItem[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
@@ -198,6 +221,56 @@ export function PlayerScreen({ route, navigation }: Props) {
   const [jumped, setJumped] = useState<number | null>(null);
   /** Where the file is, once the menu has been asked. Null while it is not. */
   const [fileInfo, setFileInfo] = useState<string | null>(null);
+  /** Whether a finger is holding the picture down to run it fast. */
+  const [holding, setHolding] = useState(false);
+
+  const portraitVideo = pictureRatio !== null && pictureRatio < 1;
+
+  /**
+   * The shape of the inline picture.
+   *
+   * It used to be 16:9 whatever the video was, so a tall video played in a
+   * strip down the middle of a black box with most of its own box unused.
+   * The picture takes its own shape now; only when that would be taller
+   * than INLINE_MAX of the window does the height lead instead, and the
+   * width come in behind it.
+   */
+  const inlineSize = useMemo(() => {
+    if (pictureRatio === null) return null;
+    const cap = windowSize.height * INLINE_MAX;
+    return windowSize.width / pictureRatio <= cap
+      ? { aspectRatio: pictureRatio }
+      : {
+          // Both sides, rather than a ratio and one of them. The surface
+          // already asks for the full width, and a style merged over
+          // another cannot be counted on to take a value back out.
+          width: cap * pictureRatio,
+          height: cap,
+          alignSelf: 'center' as const,
+        };
+  }, [pictureRatio, windowSize.height, windowSize.width]);
+
+  /**
+   * The speed to go back to when the finger lifts. Null when nothing is
+   * held -- which is also what tells a real hold from the bare finalise
+   * that a too-short press still sends.
+   */
+  const heldFrom = useRef<number | null>(null);
+  const rateRef = useRef(1);
+
+  const onHoldStart = useCallback(() => {
+    if (heldFrom.current === null) heldFrom.current = rateRef.current;
+    setRate(HOLD_RATE);
+    setHolding(true);
+  }, []);
+
+  const onHoldEnd = useCallback(() => {
+    const back = heldFrom.current;
+    if (back === null) return;
+    heldFrom.current = null;
+    setRate(back);
+    setHolding(false);
+  }, []);
 
   // PanResponder is built once and keeps the closure it was built with, so
   // everything the gesture reads lives in a ref that follows the state.
@@ -397,11 +470,12 @@ export function PlayerScreen({ route, navigation }: Props) {
 
   const onLoad = useCallback((data: OnLoadData) => {
     setDuration(data.duration);
-    // Which way full screen should turn. naturalSize is the decoded picture,
-    // so it already accounts for a rotation flag in the file.
+    // What shape to give the picture, and which way full screen should
+    // turn. naturalSize is the decoded picture, so it already accounts for
+    // a rotation flag in the file.
     const w = Number(data.naturalSize?.width ?? 0);
     const h = Number(data.naturalSize?.height ?? 0);
-    if (w > 0 && h > 0) setPortraitVideo(h > w);
+    if (w > 0 && h > 0) setPictureRatio(w / h);
   }, []);
 
   const onProgress = useCallback((data: OnProgressData) => {
@@ -713,8 +787,18 @@ export function PlayerScreen({ route, navigation }: Props) {
     here < 0
       ? null
       : (siblings.slice(here + 1).find(item => item.type === 'video') ?? null);
+  // slice first: reverse rewrites the array it is given, and siblings is
+  // the list the screen is drawn from.
+  const prevVideo =
+    here < 0
+      ? null
+      : (siblings
+          .slice(0, here)
+          .reverse()
+          .find(item => item.type === 'video') ?? null);
 
   autoplayRef.current = autoplay;
+  rateRef.current = rate;
   nextVideoRef.current = nextVideo;
   openItemRef.current = openItem;
 
@@ -775,7 +859,9 @@ export function PlayerScreen({ route, navigation }: Props) {
       ) : null}
 
       <View
-        style={fullscreen ? styles.surfaceFull : styles.surface}
+        style={
+          fullscreen ? styles.surfaceFull : [styles.surface, inlineSize]
+        }
         onLayout={onSurfaceLayout}>
         {/*
           The touches are taken here rather than by a layer over the top.
@@ -787,6 +873,8 @@ export function PlayerScreen({ route, navigation }: Props) {
           width={surface.width}
           height={surface.height}
           onTap={onSurfacePress}
+          onHoldStart={onHoldStart}
+          onHoldEnd={onHoldEnd}
           resetKey={`${uri}#${playToken}#${fullscreen ? 'full' : 'inline'}`}
           accessibilityLabel={t('player.surfaceHint')}>
           <Video
@@ -812,6 +900,12 @@ export function PlayerScreen({ route, navigation }: Props) {
             progressUpdateInterval={250}
           />
         </ZoomableSurface>
+
+        {holding ? (
+          <View pointerEvents="none" style={styles.holding}>
+            <Text style={styles.holdingText}>{HOLD_RATE}×</Text>
+          </View>
+        ) : null}
 
         {/*
           What the last double tap did, for the moment after it. Without it a
@@ -842,21 +936,66 @@ export function PlayerScreen({ route, navigation }: Props) {
 
         {controlsVisible && !failed ? (
           <>
-            <Pressable
-              onPress={togglePlay}
-              style={styles.playButton}
-              accessibilityRole="button"
-              accessibilityLabel={
-                ended
-                  ? t('player.replay')
-                  : paused
-                    ? t('player.play')
-                    : t('player.pause')
-              }>
-              <Text style={styles.playGlyph}>
-                {ended ? '↻' : paused ? '▶' : '❚❚'}
-              </Text>
-            </Pressable>
+            {/*
+              Previous, play, next in one row, rather than the play button
+              alone in the middle. box-none on the row: it is as wide as the
+              picture, and without it the band across the middle would
+              swallow the taps the surface behind it lives on -- the double
+              tap that jumps ten seconds lands in exactly this band.
+            */}
+            <View style={styles.transport} pointerEvents="box-none">
+              <Pressable
+                onPress={() => {
+                  if (prevVideo !== null) openItem(prevVideo);
+                }}
+                disabled={prevVideo === null}
+                style={styles.skipButton}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: prevVideo === null }}
+                accessibilityLabel={t('player.previous')}>
+                <Text
+                  style={[
+                    styles.skipGlyph,
+                    prevVideo === null && styles.skipOff,
+                  ]}>
+                  ⏮
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={togglePlay}
+                style={styles.playButton}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  ended
+                    ? t('player.replay')
+                    : paused
+                      ? t('player.play')
+                      : t('player.pause')
+                }>
+                <Text style={styles.playGlyph}>
+                  {ended ? '↻' : paused ? '▶' : '❚❚'}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  if (nextVideo !== null) openItem(nextVideo);
+                }}
+                disabled={nextVideo === null}
+                style={styles.skipButton}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: nextVideo === null }}
+                accessibilityLabel={t('player.next')}>
+                <Text
+                  style={[
+                    styles.skipGlyph,
+                    nextVideo === null && styles.skipOff,
+                  ]}>
+                  ⏭
+                </Text>
+              </Pressable>
+            </View>
 
             <View
               style={[
@@ -1012,10 +1151,13 @@ const styles = StyleSheet.create({
     fontSize: fontSize.heading,
     fontWeight: '600',
   },
+  // 16:9 is the shape held before a video says what shape it is; inlineSize
+  // replaces it on load.
   surface: {
     width: '100%',
     aspectRatio: 16 / 9,
     marginTop: spacing.xs,
+    alignSelf: 'center',
     backgroundColor: colors.videoSurface,
   },
   // Full screen is the whole display, so the picture takes every pixel the
@@ -1024,11 +1166,19 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000000',
   },
-  playButton: {
+  transport: {
     position: 'absolute',
-    alignSelf: 'center',
+    left: 0,
+    right: 0,
     top: '50%',
     marginTop: -32,
+    height: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xl,
+  },
+  playButton: {
     width: 64,
     height: 64,
     borderRadius: 32,
@@ -1039,6 +1189,37 @@ const styles = StyleSheet.create({
   playGlyph: {
     color: '#FFFFFF',
     fontSize: 22,
+  },
+  skipButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.scrim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skipGlyph: {
+    color: '#FFFFFF',
+    fontSize: 18,
+  },
+  // Still there, still placed, just plainly not available: a button that
+  // vanished at the ends of the folder would move the other two.
+  skipOff: {
+    opacity: 0.3,
+  },
+  holding: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
+    borderRadius: radius.button,
+    backgroundColor: colors.scrim,
+  },
+  holdingText: {
+    color: '#FFFFFF',
+    fontSize: fontSize.meta,
+    fontWeight: '700',
   },
   progressWrap: {
     position: 'absolute',
