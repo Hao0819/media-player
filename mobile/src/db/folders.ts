@@ -20,6 +20,60 @@ function toFolder(row: Record<string, Scalar>): Folder {
   };
 }
 
+/**
+ * A folder of that name is already where this one was going.
+ *
+ * A class of its own rather than a message to match on, because the screens
+ * have to tell it from a real failure: this is the one a person can fix by
+ * typing something else, so it keeps what they typed and says what is wrong,
+ * where a failed write can only apologise.
+ */
+export class FolderNameTaken extends Error {
+  constructor(public readonly takenName: string) {
+    super(`A folder called "${takenName}" is already here`);
+    // Subclassing Error loses the prototype chain when this is compiled down,
+    // and instanceof stops recognising it. Putting it back is the cure.
+    Object.setPrototypeOf(this, FolderNameTaken.prototype);
+    this.name = 'FolderNameTaken';
+  }
+}
+
+/**
+ * Whether a folder of this name already sits directly inside [parentId].
+ *
+ * Per level, not across the library: "2024/photos" and "2025/photos" are two
+ * ordinary folders, and a library that nests at all would be unable to say
+ * the obvious thing if a name could only be used once anywhere.
+ *
+ * Compared trimmed and without regard to case, because two rows a person
+ * cannot tell apart in a list are exactly what this is here to prevent.
+ * NOCASE only folds ASCII, so names in Chinese compare exactly -- which is
+ * the same thing, those having no case to fold.
+ *
+ * [exceptId] is the folder being renamed: it is allowed to keep its own name.
+ */
+export async function folderNameTaken(
+  parentId: string | null,
+  name: string,
+  exceptId?: string,
+): Promise<boolean> {
+  const db = await getDatabase();
+  const result = await db.execute(
+    `SELECT 1 FROM folders
+       WHERE name = ? COLLATE NOCASE
+         AND parent_id IS ${parentId === null ? 'NULL' : '?'}
+         -- IS NOT, not <>: with no folder to exclude this is "id IS NOT
+         -- NULL", true of every row, rather than a comparison with null
+         -- that is true of none.
+         AND id IS NOT ?
+       LIMIT 1`,
+    parentId === null
+      ? [name.trim(), exceptId ?? null]
+      : [name.trim(), parentId, exceptId ?? null],
+  );
+  return result.rows.length > 0;
+}
+
 export async function createFolder(input: {
   name: string;
   isPrivate?: boolean;
@@ -28,9 +82,14 @@ export async function createFolder(input: {
   parentId?: string | null;
 }): Promise<Folder> {
   const db = await getDatabase();
+  const name = input.name.trim();
+  if (await folderNameTaken(input.parentId ?? null, name)) {
+    throw new FolderNameTaken(name);
+  }
+
   const folder: Folder = {
     id: newId(),
-    name: input.name,
+    name,
     coverAssetId: input.coverAssetId,
     isPrivate: input.isPrivate ?? false,
     parentId: input.parentId ?? undefined,
@@ -66,9 +125,12 @@ export async function createFolder(input: {
  * The folder of this name directly inside [parentId], if there is one.
  *
  * So that importing the same archive twice adds to the folders it made the
- * first time instead of building a second set beside them. Matched on the
- * exact name: two folders a person made and called nearly the same thing are
- * two folders, and an import is in no position to decide otherwise.
+ * first time instead of building a second set beside them.
+ *
+ * Matched the way folderNameTaken matches, trimmed and ignoring case, and it
+ * has to be: now that no two folders in one place may differ only by case,
+ * looking for the exact name would miss the folder that stands in the way of
+ * making it, and the import would ask for a folder it cannot have.
  */
 export async function findFolderByName(
   parentId: string | null,
@@ -77,9 +139,11 @@ export async function findFolderByName(
   const db = await getDatabase();
   const result = await db.execute(
     `SELECT * FROM folders
-      WHERE name = ? AND parent_id IS ${parentId === null ? 'NULL' : '?'}
+      WHERE name = ? COLLATE NOCASE
+        AND parent_id IS ${parentId === null ? 'NULL' : '?'}
+      ORDER BY created_at
       LIMIT 1`,
-    parentId === null ? [name] : [name, parentId],
+    parentId === null ? [name.trim()] : [name.trim(), parentId],
   );
   const row = result.rows[0];
   return row === undefined ? null : toFolder(row);
@@ -139,7 +203,23 @@ export async function setFolderPinned(
 
 export async function renameFolder(id: string, name: string): Promise<void> {
   const db = await getDatabase();
-  await db.execute('UPDATE folders SET name = ? WHERE id = ?', [name, id]);
+  const next = name.trim();
+
+  // Where it lives decides who it must not clash with, so that has to be
+  // read before the name can be judged.
+  const found = await db.execute('SELECT parent_id FROM folders WHERE id = ?', [
+    id,
+  ]);
+  const row = found.rows[0];
+  // Gone already. The update would have matched nothing either way.
+  if (row === undefined) return;
+  const parentId = row.parent_id == null ? null : String(row.parent_id);
+
+  if (await folderNameTaken(parentId, next, id)) {
+    throw new FolderNameTaken(next);
+  }
+
+  await db.execute('UPDATE folders SET name = ? WHERE id = ?', [next, id]);
 }
 
 /**

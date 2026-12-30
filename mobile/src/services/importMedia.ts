@@ -8,7 +8,13 @@ import {
   unlink,
 } from '@dr.pogodin/react-native-fs';
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
-import { createFolder, findFolderByName, insertAsset, newId } from '../db';
+import {
+  createFolder,
+  findFolderByName,
+  FolderNameTaken,
+  insertAsset,
+  newId,
+} from '../db';
 import type { MediaItem } from './mediaLibrary';
 
 /** The shortest gap between two progress reports, in milliseconds. */
@@ -251,10 +257,31 @@ export async function importMedia(options: {
         parent = made;
         continue;
       }
+      /*
+        Reuse before make, and make defensively.
+
+        findFolderByName and createFolder agree about what counts as the
+        same name, so the second should never refuse what the first did not
+        find. It can still happen to a library made before that rule
+        existed, which may hold two folders differing only by case; rather
+        than fail the item, take whichever folder is standing there. An
+        import filing something under a name is asking for that folder, not
+        insisting on a new one.
+      */
       const existing = await findFolderByName(parent, name);
-      const id = existing ?? (await createFolder({ name, parentId: parent }));
-      madeFolders.set(key, id.id);
-      parent = id.id;
+      let id = existing?.id;
+      if (id === undefined) {
+        try {
+          id = (await createFolder({ name, parentId: parent })).id;
+        } catch (error) {
+          if (!(error instanceof FolderNameTaken)) throw error;
+          const clash = await findFolderByName(parent, name);
+          if (clash === null) throw error;
+          id = clash.id;
+        }
+      }
+      madeFolders.set(key, id);
+      parent = id;
     }
     return parent;
   };

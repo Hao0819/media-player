@@ -26,6 +26,8 @@ export {
 
 export {
   createFolder,
+  FolderNameTaken,
+  folderNameTaken,
   findFolderByName,
   getFolder,
   renameFolder,

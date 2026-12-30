@@ -27,6 +27,7 @@ import { isComicOn, setComicOn } from '../services/playbackPrefs';
 import {
   deleteFolder,
   getFolder,
+  FolderNameTaken,
   listFolderTree,
   renameFolder,
   setFolderCover,
@@ -148,6 +149,13 @@ export function FolderScreen({ route, navigation }: Props) {
   const [confirmFolderDelete, setConfirmFolderDelete] = useState(false);
   const [confirmItemDelete, setConfirmItemDelete] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  /**
+   * The complaint about the name being typed, shown under the field.
+   *
+   * Beside the dialog rather than in the screen's usual notice, because the
+   * dialog stays open for this one: the notice would be behind it.
+   */
+  const [nameClash, setNameClash] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
 
   // Uncategorised is the absence of a folder row, not a folder: there is
@@ -473,15 +481,26 @@ export function FolderScreen({ route, navigation }: Props) {
   const onRename = useCallback(() => {
     const next = draftName.trim();
     if (next.length === 0) return;
-    setRenaming(false);
+    setNameClash(null);
     renameFolder(folderId, next)
       .then(() => {
+        // Closed here rather than on the way in: a name already taken has
+        // to come back to the field, and it cannot come back to a field
+        // that has been taken away along with what was typed in it.
+        setRenaming(false);
         setName(next);
         // Keep the route in step, or going back and forward shows the old
         // name again.
         navigation.setParams({ name: next });
       })
-      .catch(() => setNote(t('folder.renameFailed')));
+      .catch((problem: unknown) => {
+        if (problem instanceof FolderNameTaken) {
+          setNameClash(t('folder.renameDuplicate', { name: next }));
+          return;
+        }
+        setRenaming(false);
+        setNote(t('folder.renameFailed'));
+      });
   }, [draftName, folderId, navigation, t]);
 
   const onDeleteFolder = useCallback(() => {
@@ -579,6 +598,8 @@ export function FolderScreen({ route, navigation }: Props) {
         onPress: () => {
           setMenuOpen(false);
           setDraftName(name);
+          // Opened fresh: last time's complaint was about last time's name.
+          setNameClash(null);
           setRenaming(true);
         },
       },
@@ -891,7 +912,10 @@ export function FolderScreen({ route, navigation }: Props) {
             <Text style={styles.sheetTitle}>{t('folder.rename')}</Text>
             <TextInput
               value={draftName}
-              onChangeText={setDraftName}
+              onChangeText={next => {
+                setDraftName(next);
+                setNameClash(null);
+              }}
               style={styles.input}
               maxLength={MAX_NAME_LENGTH}
               autoFocus
@@ -900,6 +924,9 @@ export function FolderScreen({ route, navigation }: Props) {
               onSubmitEditing={onRename}
               accessibilityLabel={t('folder.rename')}
             />
+            {nameClash !== null ? (
+              <Text style={styles.dialogError}>{nameClash}</Text>
+            ) : null}
             <Pressable
               onPress={onRename}
               disabled={draftName.trim().length === 0}
@@ -1057,6 +1084,12 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     borderRadius: radius.card,
     backgroundColor: colors.card,
+  },
+  // Under the field it is about, not over the screen behind the dialog.
+  dialogError: {
+    color: colors.danger,
+    fontSize: fontSize.label,
+    lineHeight: 20,
   },
   sheetTitle: {
     color: colors.textPrimary,

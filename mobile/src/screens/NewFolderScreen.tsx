@@ -12,7 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useI18n } from '../i18n/I18nProvider';
-import { createFolder } from '../db';
+import { createFolder, FolderNameTaken } from '../db';
 import { colors, fontSize, radius, spacing } from '../theme';
 import type { RootStackParamList } from '../navigation/types';
 
@@ -45,7 +45,14 @@ export function NewFolderScreen({ route, navigation }: Props) {
   const [name, setName] = useState('');
   const [isPrivate, setIsPrivate] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /**
+   * What went wrong, ready to show, or null.
+   *
+   * The message rather than a flag: a name already taken and a write that
+   * failed are both "it did not work", but only one of them tells the user
+   * what to do about it, so the two cannot share a line of text.
+   */
+  const [error, setError] = useState<string | null>(null);
 
   const trimmed = name.trim();
   const canCreate = trimmed.length > 0 && !saving;
@@ -53,7 +60,7 @@ export function NewFolderScreen({ route, navigation }: Props) {
   const onCreate = useCallback(() => {
     if (!canCreate) return;
     setSaving(true);
-    setFailed(false);
+    setError(null);
 
     createFolder({ name: trimmed, isPrivate, parentId })
       .then(() => {
@@ -61,13 +68,18 @@ export function NewFolderScreen({ route, navigation }: Props) {
         // hand back: going away is the whole of it.
         navigation.goBack();
       })
-      .catch(() => {
+      .catch((problem: unknown) => {
         // Stay on the sheet. Closing it would throw away what was typed and
-        // leave the user guessing whether the folder exists.
-        setFailed(true);
+        // leave the user guessing whether the folder exists -- and for a
+        // name already taken, what was typed is the thing to edit.
+        setError(
+          problem instanceof FolderNameTaken
+            ? t('newFolder.duplicateBody', { name: trimmed })
+            : t('newFolder.errorBody'),
+        );
         setSaving(false);
       });
-  }, [canCreate, trimmed, isPrivate, parentId, navigation]);
+  }, [canCreate, trimmed, isPrivate, parentId, navigation, t]);
 
   return (
     <ScrollView
@@ -92,7 +104,11 @@ export function NewFolderScreen({ route, navigation }: Props) {
       <Text style={styles.label}>{t('newFolder.nameLabel')}</Text>
       <TextInput
         value={name}
-        onChangeText={setName}
+        onChangeText={next => {
+          setName(next);
+          // Editing the name answers the complaint about it.
+          setError(null);
+        }}
         placeholder={t('newFolder.namePlaceholder')}
         placeholderTextColor={colors.textSecondary}
         style={styles.input}
@@ -132,9 +148,7 @@ export function NewFolderScreen({ route, navigation }: Props) {
         <Text style={styles.warning}>{t('newFolder.privateNotice')}</Text>
       ) : null}
 
-      {failed ? (
-        <Text style={styles.error}>{t('newFolder.errorBody')}</Text>
-      ) : null}
+      {error !== null ? <Text style={styles.error}>{error}</Text> : null}
 
       <View style={styles.actions}>
         <Pressable

@@ -78,6 +78,8 @@ const en = {
   'newFolder.privateNotice':
     "It asks for whatever this phone is set up to accept: a fingerprint or face if one is enrolled, otherwise the screen PIN, pattern or password. For as long as it is private its contents are left out of the library counts, the recent list and search, whether or not it is open.",
   'newFolder.errorBody': 'Could not save the folder. Nothing was created.',
+  'newFolder.duplicateBody':
+    'A folder called \u201C{name}\u201D is already here. Give this one another name.',
   'newFolder.create': 'Create',
 
   // 3 Folder contents
@@ -141,6 +143,8 @@ const en = {
   'folder.rename': 'Rename folder',
   'folder.renameConfirm': 'Rename',
   'folder.renameFailed': 'Could not rename the folder.',
+  'folder.renameDuplicate':
+    'A folder called \u201C{name}\u201D is already here. Try another name.',
   'folder.whereIs': 'Where this folder is',
   'folder.whereIsBody':
     'In the library: {path}\n\nA folder here is a label, not a directory. Every file the app holds sits together in one directory, whichever folder it is filed under:\n\n{dir}\n\nThat is the app\u2019s private storage. No other app and no file manager can open it; moving a file between folders changes only its label, and never moves anything on disk. To get a file out, use "Export to gallery".',
@@ -412,6 +416,7 @@ const zh: Record<keyof typeof en, string | readonly string[]> = {
   'newFolder.privateNotice':
     '会按这台手机设置过的方式验证:录了指纹或面部就用那个,否则用锁屏密码、图案或 PIN。只要它还是私密的,里面的内容就不会计入资源库的数量,也不会出现在最近添加和搜索结果里,和有没有打开无关。',
   'newFolder.errorBody': '文件夹没能保存,什么都没有创建。',
+  'newFolder.duplicateBody': '这里已经有一个叫「{name}」的文件夹了,换个名字吧。',
   'newFolder.create': '创建',
 
 
@@ -471,6 +476,7 @@ const zh: Record<keyof typeof en, string | readonly string[]> = {
   'folder.rename': '重命名文件夹',
   'folder.renameConfirm': '重命名',
   'folder.renameFailed': '重命名失败。',
+  'folder.renameDuplicate': '这里已经有一个叫「{name}」的文件夹了,换个名字试试。',
   'folder.whereIs': '存放位置',
   'folder.whereIsBody':
     '在资源库里:{path}\n\n这里的文件夹只是一个标签,不是磁盘上的目录。App 里所有文件都放在同一个目录下,不管它被分到哪个文件夹:\n\n{dir}\n\n这是本 App 的私有目录,其他 App 和文件管理器都打不开。把文件在文件夹之间移动,改的只是它的标签,磁盘上什么都没动。要把文件取出来,请用「导出到相册」。',

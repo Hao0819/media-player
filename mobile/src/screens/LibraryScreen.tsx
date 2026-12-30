@@ -30,6 +30,7 @@ import {
 import { formatDuration, type MediaItem } from '../services/mediaLibrary';
 import {
   deleteFolder,
+  FolderNameTaken,
   renameFolder,
   setFolderPinned,
 } from '../db';
@@ -70,6 +71,13 @@ export function LibraryScreen() {
    */
   const [menuFor, setMenuFor] = useState<Folder | null>(null);
   const [renaming, setRenaming] = useState<Folder | null>(null);
+  /**
+   * The complaint about the name being typed, shown under the field.
+   *
+   * Beside the dialog rather than in the screen's usual notice, because the
+   * dialog stays open for this one: the notice would be behind it.
+   */
+  const [nameClash, setNameClash] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<Folder | null>(null);
   const [actionFailed, setActionFailed] = useState<string | null>(null);
@@ -155,10 +163,22 @@ export function LibraryScreen() {
     const folder = renaming;
     const name = draftName.trim();
     if (folder === null || name.length === 0) return;
-    setRenaming(null);
+    setNameClash(null);
     renameFolder(folder.id, name)
-      .then(reload)
-      .catch(() => setActionFailed(t('folder.renameFailed')));
+      .then(() => {
+        // Closed on success only. A name already taken belongs back in the
+        // field, which has to still be there, still holding what was typed.
+        setRenaming(null);
+        return reload();
+      })
+      .catch((problem: unknown) => {
+        if (problem instanceof FolderNameTaken) {
+          setNameClash(t('folder.renameDuplicate', { name }));
+          return;
+        }
+        setRenaming(null);
+        setActionFailed(t('folder.renameFailed'));
+      });
   }, [renaming, draftName, reload, t]);
 
   const onDelete = useCallback(() => {
@@ -179,6 +199,8 @@ export function LibraryScreen() {
         onPress: () => {
           setMenuFor(null);
           setDraftName(folder.name);
+          // Opened fresh: last time's complaint was about last time's name.
+          setNameClash(null);
           setRenaming(folder);
         },
       },
@@ -625,7 +647,10 @@ export function LibraryScreen() {
           <Text style={styles.dialogTitle}>{t('folder.rename')}</Text>
           <TextInput
             value={draftName}
-            onChangeText={setDraftName}
+            onChangeText={next => {
+              setDraftName(next);
+              setNameClash(null);
+            }}
             style={styles.dialogInput}
             maxLength={MAX_NAME_LENGTH}
             autoFocus
@@ -634,6 +659,9 @@ export function LibraryScreen() {
             onSubmitEditing={onRename}
             accessibilityLabel={t('folder.rename')}
           />
+          {nameClash !== null ? (
+            <Text style={styles.dialogError}>{nameClash}</Text>
+          ) : null}
           <Pressable
             onPress={onRename}
             disabled={draftName.trim().length === 0}
@@ -708,6 +736,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     padding: spacing.lg,
     gap: spacing.md,
+  },
+  // Under the field it is about, not over the screen behind the dialog.
+  dialogError: {
+    color: colors.danger,
+    fontSize: fontSize.label,
+    lineHeight: 20,
   },
   dialogTitle: {
     color: colors.textPrimary,
