@@ -1,4 +1,4 @@
-# VideoPlayer
+# Media Player
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -112,7 +112,7 @@ cd mobile\android
 makes the APK smaller. It is also needed on Windows: the native build of the
 release variant creates file paths longer than the 260 characters the
 compiler's `ninja` tool accepts, and the 32-bit ARM build fails on that when
-the project sits at a path like `D:\junha\VideoPlayer`. Moving the project to a
+the project sits at a path like `D:\junha\media-player`. Moving the project to a
 shorter path is not a reliable fix: the offending file name is already 276
 characters before the directory it sits in, so it takes more than a short
 folder to get under the limit.

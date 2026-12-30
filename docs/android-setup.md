@@ -20,7 +20,7 @@ Gradle finds the SDK through it.
 ## 2. How the project was created
 
 ```powershell
-cd D:\junha\VideoPlayer
+cd D:\junha\media-player
 npx --yes @react-native-community/cli@latest init MediaPlayer --directory mobile --package-name com.junha.mediaplayer --skip-git-init
 ```
 
@@ -32,7 +32,7 @@ npx --yes @react-native-community/cli@latest init MediaPlayer --directory mobile
   be added later with `npx install-expo-modules@latest`, without changing the
   architecture.
 - `--skip-git-init` keeps a nested repository out of `mobile/`. The repository
-  belongs at `D:\junha\VideoPlayer`, alongside `desktop/` and `docs/`.
+  belongs at `D:\junha\media-player`, alongside `desktop/` and `docs/`.
 
 ### Two corrections made after creation
 
@@ -98,7 +98,7 @@ A1B2C3D4E5    device product:xxx model:xxx device:xxx
 ### 3.3 Run it
 
 ```powershell
-cd D:\junha\VideoPlayer\mobile
+cd D:\junha\media-player\mobile
 npm.cmd run android
 ```
 
